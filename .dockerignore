@@ -1,0 +1,10 @@
+.git/
+dist/
+coverage.out
+coverage.html
+*.db
+*.db-journal
+.DS_Store
+.vscode/
+.idea/
+docs/

@@ -1,0 +1,115 @@
+version: "3"
+
+vars:
+  BINARY: tess
+  DIST: dist
+  PKG: github.com/PrajwalChigod/tess
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  COMMIT:
+    sh: git rev-parse --short HEAD 2>/dev/null || echo none
+  DATE:
+    sh: date -u +%Y-%m-%dT%H:%M:%SZ
+  LDFLAGS: -s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.DATE}}
+
+tasks:
+  build:
+    desc: Build the tess binary into dist/
+    cmds:
+      - mkdir -p {{.DIST}}
+      - go build -ldflags '{{.LDFLAGS}}' -o {{.DIST}}/{{.BINARY}} .
+
+  run:
+    desc: Run tess from source
+    cmds:
+      - go run . {{.CLI_ARGS}}
+
+  test:
+    desc: Run unit + integration tests with coverage
+    cmds:
+      - go test ./... -cover -coverprofile=coverage.out -covermode=atomic
+
+  coverage:
+    desc: Run tests and print function-level coverage report
+    deps: [test]
+    cmds:
+      - go tool cover -func=coverage.out
+
+  lint:
+    desc: Run golangci-lint
+    cmds:
+      - golangci-lint run
+
+  fmt:
+    desc: Format code (gofmt + goimports)
+    cmds:
+      - gofmt -s -w .
+      - goimports -w -local {{.PKG}} .
+
+  vet:
+    desc: go vet
+    cmds:
+      - go vet ./...
+
+  tidy:
+    desc: Sync go.mod/go.sum with imports
+    cmds:
+      - go mod tidy
+
+  check:
+    desc: Run the full local pre-commit gauntlet
+    cmds:
+      - task: fmt
+      - task: vet
+      - task: lint
+      - task: test
+
+  clean:
+    desc: Remove build and coverage artifacts
+    cmds:
+      - rm -rf {{.DIST}} coverage.out coverage.html
+
+  docker:build:
+    desc: Build the dev image
+    cmds:
+      - docker compose build
+
+  docker:shell:
+    desc: Open an interactive shell in the dev container
+    deps: [docker:build]
+    cmds:
+      - docker compose run --rm dev bash
+
+  docker:test:
+    desc: Run the test suite inside the dev container
+    deps: [docker:build]
+    cmds:
+      - docker compose run --rm dev task test
+
+  docker:lint:
+    desc: Run golangci-lint inside the dev container
+    deps: [docker:build]
+    cmds:
+      - docker compose run --rm dev task lint
+
+  docker:build-binary:
+    desc: Build the tess binary inside the dev container
+    deps: [docker:build]
+    cmds:
+      - docker compose run --rm dev task build
+
+  docker:run:
+    desc: go run . inside the dev container
+    deps: [docker:build]
+    cmds:
+      - docker compose run --rm dev go run . {{.CLI_ARGS}}
+
+  docker:down:
+    desc: Stop and remove dev containers/volumes
+    cmds:
+      - docker compose down
+
+  docker:clean:
+    desc: Stop dev containers and drop module/build cache volumes too
+    cmds:
+      - docker compose down -v
